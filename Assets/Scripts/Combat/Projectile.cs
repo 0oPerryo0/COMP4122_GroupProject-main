@@ -1,0 +1,103 @@
+using System;
+using UnityEngine;
+
+namespace COMP4122.Combat
+{
+    /// <summary>
+    /// A pooled projectile. Moves in a straight line and resolves hits through squared
+    /// distance checks against <see cref="Enemy.Active"/>; no colliders or Rigidbodies.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class Projectile : MonoBehaviour
+    {
+        [SerializeField, Min(0.01f)] private float hitRadius = 0.18f;
+
+        private Action<Projectile> releaseToPool;
+        private Transform cachedTransform;
+        private Vector2 velocity;
+        private float damage;
+        private float knockback;
+        private float lifetimeRemaining;
+        private bool activeProjectile;
+
+        public bool IsActive => activeProjectile;
+
+        private void Awake()
+        {
+            cachedTransform = transform;
+        }
+
+        public void Bind(Action<Projectile> release)
+        {
+            releaseToPool = release;
+        }
+
+        public void Fire(Vector2 origin, Vector2 direction, float speed, float projectileDamage, float knockbackImpulse, float lifetime)
+        {
+            cachedTransform.position = origin;
+            velocity = direction * speed;
+            damage = projectileDamage;
+            knockback = knockbackImpulse;
+            lifetimeRemaining = lifetime;
+            activeProjectile = true;
+        }
+
+        private void Update()
+        {
+            if (!activeProjectile)
+            {
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            Vector2 position = (Vector2)cachedTransform.position + (velocity * dt);
+            cachedTransform.position = position;
+            lifetimeRemaining -= dt;
+
+            Enemy hit = FindHit(position);
+            if (hit != null)
+            {
+                hit.TakeDamage(damage, velocity.normalized * knockback);
+                Stop();
+                return;
+            }
+
+            if (lifetimeRemaining <= 0f)
+            {
+                Stop();
+            }
+        }
+
+        private void Stop()
+        {
+            activeProjectile = false;
+            releaseToPool?.Invoke(this);
+        }
+
+        private Enemy FindHit(Vector2 position)
+        {
+            Enemy best = null;
+            float bestSqr = float.MaxValue;
+            float radiusSqr = hitRadius * hitRadius;
+            var active = Enemy.Active;
+
+            for (int i = 0; i < active.Count; i++)
+            {
+                Enemy enemy = active[i];
+                if (enemy == null || !enemy.IsAlive)
+                {
+                    continue;
+                }
+
+                float sqr = ((Vector2)enemy.transform.position - position).sqrMagnitude;
+                if (sqr <= radiusSqr && sqr < bestSqr)
+                {
+                    bestSqr = sqr;
+                    best = enemy;
+                }
+            }
+
+            return best;
+        }
+    }
+}

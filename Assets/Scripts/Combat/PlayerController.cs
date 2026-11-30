@@ -1,0 +1,96 @@
+using UnityEngine;
+
+namespace COMP4122.Combat
+{
+    /// <summary>
+    /// WASD movement for the player avatar, hard-clamped to the playfield.
+    /// Movement is applied through Transform (no Rigidbody2D), matching the enemy
+    /// and projectile constraints used by the rest of the project.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class PlayerController : MonoBehaviour
+    {
+        [Header("Movement")]
+        [SerializeField, Min(0f)] private float moveSpeed = 6f;
+
+        [Header("Playfield")]
+        [SerializeField, Tooltip("Half extents of the playable area. Orthographic size 5.4 at 16:9 gives (9.6, 5.4).")]
+        private Vector2 playfieldHalfExtents = new Vector2(9.6f, 5.4f);
+
+        [SerializeField, Tooltip("Half size of the player body, so the square stops with its edge on the border.")]
+        private float bodyHalfExtent = 0.4f;
+
+        private Transform cachedTransform;
+        private Vector2 moveDirection;
+
+        /// <summary>Current world position of the player on the playfield plane.</summary>
+        public Vector2 Position => cachedTransform.position;
+
+        /// <summary>Normalized input direction for the current frame; zero when standing still.</summary>
+        public Vector2 MoveDirection => moveDirection;
+
+        /// <summary>Lets the run state freeze the player without disabling the component.</summary>
+        public bool InputEnabled { get; set; } = true;
+
+        /// <summary>Collision radius used when the crowd pushes against the player.</summary>
+        public float BodyRadius => bodyHalfExtent;
+
+        /// <summary>Applies a positional push from the crowd, clamped to the playfield.</summary>
+        public void ApplyExternalPush(Vector2 push)
+        {
+            if (push.sqrMagnitude <= 0f)
+            {
+                return;
+            }
+
+            Vector3 position = cachedTransform.position;
+            position.x += push.x;
+            position.y += push.y;
+            cachedTransform.position = ClampToPlayfield(position);
+        }
+
+        private void Awake()
+        {
+            cachedTransform = transform;
+        }
+
+        private void Update()
+        {
+            if (!InputEnabled)
+            {
+                moveDirection = Vector2.zero;
+                return;
+            }
+
+            moveDirection = ReadMoveInput();
+            if (moveDirection.sqrMagnitude <= 0f)
+            {
+                return;
+            }
+
+            Vector3 position = cachedTransform.position;
+            position += (Vector3)(moveDirection * (moveSpeed * Time.deltaTime));
+            cachedTransform.position = ClampToPlayfield(position);
+        }
+
+        private static Vector2 ReadMoveInput()
+        {
+            Vector2 input = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            if (input.sqrMagnitude > 1f)
+            {
+                input.Normalize();
+            }
+
+            return input;
+        }
+
+        private Vector3 ClampToPlayfield(Vector3 position)
+        {
+            float halfX = Mathf.Max(0f, playfieldHalfExtents.x - bodyHalfExtent);
+            float halfY = Mathf.Max(0f, playfieldHalfExtents.y - bodyHalfExtent);
+            position.x = Mathf.Clamp(position.x, -halfX, halfX);
+            position.y = Mathf.Clamp(position.y, -halfY, halfY);
+            return position;
+        }
+    }
+}
